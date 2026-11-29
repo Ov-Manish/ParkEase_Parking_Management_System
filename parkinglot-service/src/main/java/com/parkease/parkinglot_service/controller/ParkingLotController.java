@@ -11,11 +11,14 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -175,6 +178,28 @@ public class ParkingLotController {
                 .success(true)
                 .message("Total spots updated successfully")
                 .build());
+    }
+
+    @PostMapping(value = "/{lotId}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('LOT_MANAGER', 'ADMIN')")
+    @Operation(summary = "Upload parking lot image", security = @SecurityRequirement(name = "bearerAuth"))
+    public ResponseEntity<ParkingLotResponse> uploadLotImage(
+            Authentication authentication,
+            @PathVariable UUID lotId,
+            @RequestParam("file") MultipartFile file) {
+        UUID currentUserId = (UUID) authentication.getPrincipal();
+        boolean isAdmin = checkIsAdmin(authentication);
+        return ResponseEntity.ok(parkingLotService.uploadLotImage(lotId, currentUserId, isAdmin, file));
+    }
+
+    @GetMapping("/{lotId}/image")
+    @Operation(summary = "Get parking lot image")
+    public ResponseEntity<Resource> getLotImage(@PathVariable UUID lotId) {
+        Resource resource = parkingLotService.loadLotImage(lotId);
+        String contentType = parkingLotService.getLotImageContentType(lotId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .body(resource);
     }
 
     // --- Helper ---

@@ -4,6 +4,8 @@ import com.parkease.parkinglot_service.dto.request.LotRejectionRequest;
 import com.parkease.parkinglot_service.dto.request.ParkingLotRequest;
 import com.parkease.parkinglot_service.dto.request.ParkingLotUpdateRequest;
 import com.parkease.parkinglot_service.dto.response.ParkingLotResponse;
+import org.springframework.core.io.Resource;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +23,11 @@ public interface ParkingLotService {
 
     void deleteLot(UUID lotId, UUID managerId, boolean isAdmin);
 
+    ParkingLotResponse uploadLotImage(UUID lotId, UUID currentUserId, boolean isAdmin, MultipartFile file);
+
+    Resource loadLotImage(UUID lotId);
+
+    String getLotImageContentType(UUID lotId);
 
 
     // Public / Driver Search Operations

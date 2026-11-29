@@ -41,6 +41,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/lots/search/**").permitAll()
                         // Public lot detail lookup for drivers
                         .requestMatchers(HttpMethod.GET, "/api/v1/lots/{lotId}").permitAll()
+                        // Public lot image viewing for guests and drivers
+                        .requestMatchers(HttpMethod.GET, "/api/v1/lots/*/image").permitAll()
                         // Public inter-service verification endpoints for booking-service
                         .requestMatchers(HttpMethod.GET, "/api/v1/lots/*/internal/**").permitAll()
                         // Any other action (Register, Update, Approve, Reject, Toggle) must be authenticated

@@ -18,6 +18,7 @@ public class ParkingLotResponse {
     private UUID managerId;
     private String name;
     private String address;
+    private String imageUrl;
     private String city;
     private String state;
     private String zipCode;

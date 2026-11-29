@@ -15,7 +15,19 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.UrlResource;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.stream.Stream;
+
+import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,6 +37,9 @@ import java.util.UUID;
 public class ParkingLotServiceImpl implements ParkingLotService {
 
     private final ParkingLotRepository parkingLotRepository;
+
+    @Value("${app.upload.dir:uploads/lots}")
+    private String uploadDir;
 
     // 1. Register a new parking lot (Starts in PENDING_APPROVAL)
     @Override
@@ -238,6 +253,88 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         log.info("Parking lot {} total spots updated to: {}", lotId, totalSpots);
     }
 
+    @Override
+    @Transactional
+    public ParkingLotResponse uploadLotImage(UUID lotId, UUID currentUserId, boolean isAdmin, MultipartFile file) {
+        ParkingLot lot = findLotByIdOrThrow(lotId);
+        checkOwnership(lot, currentUserId, isAdmin);
+
+        if (file == null || file.isEmpty()) {
+            throw new BadRequestException("Image file is required");
+        }
+        String contentType = file.getContentType();
+        if (contentType == null || !contentType.startsWith("image/")) {
+            throw new BadRequestException("Only image files (PNG, JPG, WEBP) are allowed");
+        }
+
+        String ext = switch (contentType) {
+            case "image/png" -> ".png";
+            case "image/webp" -> ".webp";
+            default -> ".jpg";
+        };
+
+        try {
+            Path dirPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+            Files.createDirectories(dirPath);
+
+            // Remove any previous image for this lot
+            try (Stream<Path> files = Files.list(dirPath)) {
+                files.filter(p -> p.getFileName().toString().startsWith(lotId.toString() + "."))
+                        .forEach(p -> {
+                            try { Files.deleteIfExists(p); } catch (IOException ignored) {}
+                        });
+            }
+
+            Path targetPath = dirPath.resolve(lotId + ext);
+            Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
+
+            lot.setImageUrl("/api/v1/lots/" + lotId + "/image");
+            ParkingLot saved = parkingLotRepository.save(lot);
+            return mapToResponse(saved, null);
+        } catch (IOException ex) {
+            throw new RuntimeException("Failed to store lot image: " + ex.getMessage(), ex);
+        }
+    }
+
+    @Override
+    public Resource loadLotImage(UUID lotId) {
+        try {
+            Path filePath = findLotImagePath(lotId);
+            Resource resource = new UrlResource(filePath.toUri());
+            if (!resource.exists() || !resource.isReadable()) {
+                throw new ResourceNotFoundException("Image not found for lot: " + lotId);
+            }
+            return resource;
+        } catch (IOException ex) {
+            throw new ResourceNotFoundException("Image not found for lot: " + lotId);
+        }
+    }
+
+    @Override
+    public String getLotImageContentType(UUID lotId) {
+        try {
+            Path filePath = findLotImagePath(lotId);
+            String detected = Files.probeContentType(filePath);
+            return detected != null ? detected : "image/jpeg";
+        } catch (IOException ex) {
+            return "image/jpeg";
+        }
+    }
+
+    private Path findLotImagePath(UUID lotId) throws IOException {
+        Path dirPath = Paths.get(uploadDir).toAbsolutePath().normalize();
+        if (!Files.exists(dirPath)) {
+            throw new ResourceNotFoundException("Image not found for lot: " + lotId);
+        }
+        try (Stream<Path> files = Files.list(dirPath)) {
+            return files.filter(p -> p.getFileName().toString().startsWith(lotId.toString() + "."))
+                    .findFirst()
+                    .orElseThrow(() -> new ResourceNotFoundException("Image not found for lot: " + lotId));
+        }
+    }
+
+
+
     // --- Helper Methods ---
 
     private ParkingLot findLotByIdOrThrow(UUID lotId) {
@@ -257,6 +354,7 @@ public class ParkingLotServiceImpl implements ParkingLotService {
                 .managerId(lot.getManagerId())
                 .name(lot.getName())
                 .address(lot.getAddress())
+                .imageUrl(lot.getImageUrl())
                 .city(lot.getCity())
                 .state(lot.getState())
                 .zipCode(lot.getZipCode())

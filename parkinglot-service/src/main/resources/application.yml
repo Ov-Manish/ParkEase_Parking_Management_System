@@ -28,6 +28,11 @@ spring:
       properties:
         spring.json.add.type.headers: false
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 5MB
+
 # Shared JWT Secret (Same secret as auth-service so parkinglot-service can verify incoming driver, manager, and admin tokens)
 app:
   jwt:
@@ -39,6 +44,8 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
+  upload:
+    dir: ${LOT_UPLOAD_DIR:uploads/lots}
 
 eureka:
   client:

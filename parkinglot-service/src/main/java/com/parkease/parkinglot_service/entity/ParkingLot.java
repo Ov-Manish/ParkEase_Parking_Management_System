@@ -41,6 +41,9 @@ public class ParkingLot {
     @Column(name = "address", nullable = false, length = 255)
     private String address;
 
+    @Column(name = "image_url", length = 500)
+    private String imageUrl;
+
     @Column(name = "city", nullable = false, length = 50)
     private String city;
 
