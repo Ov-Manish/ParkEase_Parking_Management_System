@@ -22,6 +22,7 @@ import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -56,9 +57,28 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         OccupancyLog latest = latestLogs.isEmpty() ? null : latestLogs.get(0);
 
         Double currentRate = latest != null ? latest.getOccupancyRate() : (avgRate != null ? avgRate : 0.0);
-        Integer total = latest != null ? latest.getTotalSpots() : 100;
-        Integer avail = latest != null ? latest.getAvailableSpots() : 50;
-        Integer occupied = total - avail;
+        Integer total = latest != null ? latest.getTotalSpots() : null;
+        Integer avail = latest != null ? latest.getAvailableSpots() : null;
+
+        if (total == null || avail == null) {
+            try {
+                String url = "http://parkinglot-service/api/v1/lots/" + lotId;
+                ResponseEntity<Map<String, Object>> resp = restTemplate.exchange(
+                        url, HttpMethod.GET, null, new ParameterizedTypeReference<Map<String, Object>>() {});
+                if (resp.getBody() != null) {
+                    total = resp.getBody().get("totalSpots") instanceof Number n ? n.intValue() : 0;
+                    avail = resp.getBody().get("availableSpots") instanceof Number n ? n.intValue() : 0;
+                    if (total > 0) {
+                        currentRate = Math.round((((double) (total - avail) / total) * 100.0) * 10.0) / 10.0;
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("parkinglot-service unreachable for lot {} occupancy fallback: {}", lotId, e.getMessage());
+            }
+        }
+        if (total == null) total = 0;
+        if (avail == null) avail = 0;
+        Integer occupied = Math.max(0, total - avail);
 
         return OccupancyRateResponse.builder()
                 .lotId(lotId)
@@ -140,22 +160,28 @@ public class AnalyticsServiceImpl implements AnalyticsService {
 
     @Override
     public RevenueResponse getRevenueByLot(UUID lotId, LocalDate from, LocalDate to) {
-        LocalDate start = from != null ? from : LocalDate.now().minusDays(30);
-        LocalDate end = to != null ? to : LocalDate.now();
+        ZoneId ist = ZoneId.of("Asia/Kolkata");
+        LocalDate start = from != null ? from : LocalDate.now(ist).minusDays(30);
+        LocalDate end = to != null ? to : LocalDate.now(ist);
 
         BigDecimal revenue = BigDecimal.ZERO;
         Long bookings = 0L;
         try {
-            // Attempt live sync with payment-service
-            String url = "http://payment-service/api/v1/payments/lot/" + lotId + "/revenue";
+            HttpEntity<Void> requestEntity = new HttpEntity<>(createAuthHeaders());
+            String url = "http://booking-service/api/v1/bookings/lot/" + lotId
+                    + "/revenue?from=" + start + "&to=" + end;
             ResponseEntity<Map<String, Object>> resp = restTemplate.exchange(
-                    url, HttpMethod.GET, null, new ParameterizedTypeReference<Map<String, Object>>() {});
-            if (resp.getBody() != null && resp.getBody().get("totalRevenue") != null) {
-                revenue = new BigDecimal(resp.getBody().get("totalRevenue").toString());
-                bookings = resp.getBody().get("totalBookings") != null ? Long.valueOf(resp.getBody().get("totalBookings").toString()) : 0L;
+                    url, HttpMethod.GET, requestEntity, new ParameterizedTypeReference<Map<String, Object>>() {});
+            if (resp.getBody() != null && resp.getBody().get("data") instanceof Map<?, ?> data) {
+                if (data.get("totalRevenue") != null) {
+                    revenue = new BigDecimal(data.get("totalRevenue").toString());
+                }
+                if (data.get("totalBookings") instanceof Number n) {
+                    bookings = n.longValue();
+                }
             }
         } catch (Exception e) {
-            log.warn("payment-service unreachable for lot revenue, using fallback: {}", e.getMessage());
+            log.warn("booking-service unreachable for lot revenue, using fallback: {}", e.getMessage());
             revenue = BigDecimal.ZERO;
             bookings = 0L;
         }
@@ -314,8 +340,8 @@ public class AnalyticsServiceImpl implements AnalyticsService {
         double avgPlatformOccupancy = avgOccupancy != null ? Math.round(avgOccupancy * 10.0) / 10.0 : 0.0;
 
         // 2. Query parkinglot-service for real lots and spot counts
+        HttpEntity<Void> requestEntity = new HttpEntity<>(createAuthHeaders());
         try {
-            HttpEntity<Void> requestEntity = new HttpEntity<>(createAuthHeaders());
             String url = "http://parkinglot-service/api/v1/lots/admin/all";
             ResponseEntity<List<Map<String, Object>>> resp = restTemplate.exchange(
                     url,
@@ -335,21 +361,61 @@ public class AnalyticsServiceImpl implements AnalyticsService {
             log.warn("parkinglot-service unreachable for platform summary: {}", e.getMessage());
         }
 
+        // 3. Query booking-service for platform-wide active bookings
+        try {
+            String url = "http://booking-service/api/v1/bookings/admin/active-count";
+            ResponseEntity<Map<String, Object>> resp = restTemplate.exchange(
+                    url,
+                    HttpMethod.GET,
+                    requestEntity,
+                    new ParameterizedTypeReference<Map<String, Object>>() {}
+            );
+            if (resp.getBody() != null && resp.getBody().get("data") instanceof Number count) {
+                activeBookings = count.longValue();
+            }
+        } catch (Exception e) {
+            log.warn("booking-service unreachable for platform active bookings: {}", e.getMessage());
+        }
+
+        // 4. Query payment-service for platform-wide net revenue
+        try {
+            String url = "http://payment-service/api/v1/payments/admin/total-revenue";
+            ResponseEntity<Map<String, Object>> resp = restTemplate.exchange(
+                    url,
+                    HttpMethod.GET,
+                    requestEntity,
+                    new ParameterizedTypeReference<Map<String, Object>>() {}
+            );
+            if (resp.getBody() != null && resp.getBody().get("data") != null) {
+                totalRevenue = new BigDecimal(resp.getBody().get("data").toString());
+            }
+        } catch (Exception e) {
+            log.warn("payment-service unreachable for platform total revenue: {}", e.getMessage());
+        }
+
         return PlatformSummaryResponse.builder()
                 .totalLots(totalLots)
                 .totalSpots(totalSpots)
                 .activeBookings(activeBookings)
                 .averagePlatformOccupancy(avgPlatformOccupancy)
                 .totalPlatformRevenue(totalRevenue)
-                .generatedAt(LocalDateTime.now())
+                .generatedAt(LocalDateTime.now(ZoneId.of("Asia/Kolkata")))
                 .build();
     }
 
     @Override
     public DailyReportResponse generateDailyReport(UUID lotId, LocalDate date) {
-        LocalDate queryDate = date != null ? date : LocalDate.now();
+        LocalDate queryDate = date != null ? date : LocalDate.now(ZoneId.of("Asia/Kolkata"));
         PeakHoursResponse peak = getPeakHours(lotId, queryDate);
         RevenueResponse revenue = getRevenueByLot(lotId, queryDate, queryDate);
+
+        Double peakOccupancy = peak.getPeakOccupancyRate();
+        Double avgOccupancy = peak.getAverageOccupancyRate();
+        if ((peakOccupancy == null || peakOccupancy == 0.0) && queryDate.equals(LocalDate.now(ZoneId.of("Asia/Kolkata")))) {
+            OccupancyRateResponse live = getOccupancyRate(lotId, "TODAY");
+            peakOccupancy = live.getCurrentOccupancyRate();
+            avgOccupancy = live.getAverageOccupancyRate();
+        }
 
         return DailyReportResponse.builder()
                 .lotId(lotId)
@@ -357,8 +423,8 @@ public class AnalyticsServiceImpl implements AnalyticsService {
                 .totalBookings(revenue.getTotalBookings())
                 .totalRevenue(revenue.getTotalRevenue())
                 .peakHour(peak.getPeakHour())
-                .peakOccupancyRate(peak.getPeakOccupancyRate())
-                .averageOccupancyRate(peak.getAverageOccupancyRate())
+                .peakOccupancyRate(peakOccupancy)
+                .averageOccupancyRate(avgOccupancy)
                 .build();
     }
 

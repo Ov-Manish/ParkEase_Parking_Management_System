@@ -30,9 +30,14 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -351,6 +356,38 @@ public class BookingServiceImpl implements BookingService {
                 .stream()
                 .map(this::mapToResponse)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long getActivePlatformBookingsCount() {
+        return bookingRepository.countByStatusInAndIsActiveTrue(
+                List.of(BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN)
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getLotRevenueStats(UUID lotId, LocalDate from, LocalDate to) {
+        ZoneId ist = ZoneId.of("Asia/Kolkata");
+        LocalDate start = from != null ? from : LocalDate.now(ist);
+        LocalDate end = to != null ? to : start;
+
+        Instant startInstant = start.atStartOfDay(ist).toInstant();
+        Instant endInstant = end.atTime(LocalTime.MAX).atZone(ist).toInstant();
+
+        List<BookingStatus> validStatuses = List.of(
+                BookingStatus.CONFIRMED, BookingStatus.CHECKED_IN, BookingStatus.COMPLETED
+        );
+        long totalBookings = bookingRepository.countByLotIdAndStatusInAndCreatedAtBetweenAndIsActiveTrue(
+                lotId, validStatuses, startInstant, endInstant);
+        BigDecimal totalRevenue = bookingRepository.sumLotRevenueBetween(
+                lotId, validStatuses, startInstant, endInstant);
+
+        return Map.of(
+                "totalRevenue", totalRevenue != null ? totalRevenue : BigDecimal.ZERO,
+                "totalBookings", totalBookings
+        );
     }
 
     //    HELPER METHODS

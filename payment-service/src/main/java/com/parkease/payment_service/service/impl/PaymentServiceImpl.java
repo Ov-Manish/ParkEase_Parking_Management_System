@@ -310,6 +310,14 @@ public class PaymentServiceImpl implements PaymentService {
                 });
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal getTotalPlatformRevenue() {
+        return paymentRepository.sumNetRevenueByStatuses(
+                List.of(PaymentStatus.COMPLETED, PaymentStatus.PAID, PaymentStatus.PARTIALLY_REFUNDED)
+        );
+    }
+
 
 //    HELPER METHOD
 

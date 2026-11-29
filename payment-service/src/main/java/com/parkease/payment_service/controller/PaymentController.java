@@ -22,6 +22,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -136,6 +137,14 @@ public class PaymentController {
                 .contentType(MediaType.APPLICATION_PDF)
                 .body(pdfBytes);
 
+    }
+
+    @GetMapping("/admin/total-revenue")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get Total Platform Revenue", description = "Returns net platform revenue across all completed/paid payments")
+    public ResponseEntity<ApiResponse<BigDecimal>> getTotalPlatformRevenue() {
+        BigDecimal totalRevenue = paymentService.getTotalPlatformRevenue();
+        return ResponseEntity.ok(ApiResponse.success("Total platform revenue retrieved successfully", totalRevenue));
     }
 
 

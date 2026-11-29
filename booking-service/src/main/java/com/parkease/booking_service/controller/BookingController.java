@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -19,7 +20,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @RestController
@@ -165,6 +168,25 @@ public class BookingController {
 
         List<BookingResponse> responses = bookingService.getActiveBookingsForLot(lotId);
         return ResponseEntity.ok(ApiResponse.success("Active lot bookings retrieved successfully", responses));
+    }
+
+    @GetMapping("/admin/active-count")
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(summary = "Get Platform Active Bookings Count", description = "Counts all CONFIRMED and CHECKED_IN bookings across the platform")
+    public ResponseEntity<ApiResponse<Long>> getActivePlatformBookingsCount() {
+        long count = bookingService.getActivePlatformBookingsCount();
+        return ResponseEntity.ok(ApiResponse.success("Active platform bookings count retrieved successfully", count));
+    }
+
+    @GetMapping("/lot/{lotId}/revenue")
+    @PreAuthorize("hasAnyRole('LOT_MANAGER', 'ADMIN')")
+    @Operation(summary = "Get Lot Revenue & Booking Stats", description = "Aggregates bookings and revenue for a lot over a date range")
+    public ResponseEntity<ApiResponse<Map<String, Object>>> getLotRevenueStats(
+            @PathVariable UUID lotId,
+            @RequestParam(value = "from", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(value = "to", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        Map<String, Object> stats = bookingService.getLotRevenueStats(lotId, from, to);
+        return ResponseEntity.ok(ApiResponse.success("Lot revenue stats retrieved successfully", stats));
     }
 
 //    Helper Methods

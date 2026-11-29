@@ -11,6 +11,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import com.parkease.analytics_service.service.impl.AnalyticsPdfReportService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -23,6 +26,7 @@ import java.util.UUID;
 public class AnalyticsController {
 
     private final AnalyticsService analyticsService;
+    private final AnalyticsPdfReportService analyticsPdfReportService;
 
     @PostMapping("/occupancy/log")
     @Operation(summary = "Log periodic occupancy snapshot")
@@ -104,5 +108,33 @@ public class AnalyticsController {
             @RequestParam("lotId") UUID lotId,
             @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
         return ResponseEntity.ok(analyticsService.generateDailyReport(lotId, date));
+    }
+
+    @GetMapping("/reports/daily/pdf")
+    @Operation(summary = "Download daily occupancy and revenue report as PDF")
+    @PreAuthorize("hasAnyRole('LOT_MANAGER', 'ADMIN')")
+    public ResponseEntity<byte[]> downloadDailyReportPdf(
+            @RequestParam("lotId") UUID lotId,
+            @RequestParam(value = "date", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+        DailyReportResponse report = analyticsService.generateDailyReport(lotId, date);
+        byte[] pdf = analyticsPdfReportService.generateDailyLotReportPdf(report);
+        String filename = "ParkEase-Daily-Report-" + report.getLotId() + "-" + report.getDate() + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
+    }
+
+    @GetMapping("/platform/summary/pdf")
+    @Operation(summary = "Download platform-wide revenue and summary report as PDF (Admin only)")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<byte[]> downloadPlatformSummaryPdf() {
+        PlatformSummaryResponse summary = analyticsService.getPlatformSummary();
+        byte[] pdf = analyticsPdfReportService.generatePlatformSummaryPdf(summary);
+        String filename = "ParkEase-Platform-Summary-" + LocalDate.now() + ".pdf";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdf);
     }
 }

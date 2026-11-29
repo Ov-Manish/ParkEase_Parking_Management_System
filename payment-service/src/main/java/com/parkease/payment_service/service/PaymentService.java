@@ -5,6 +5,7 @@ import com.parkease.payment_service.dto.request.PaymentVerifyRequest;
 import com.parkease.payment_service.dto.request.RefundRequest;
 import com.parkease.payment_service.dto.response.PaymentResponse;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,4 +42,6 @@ public interface PaymentService {
     List<PaymentResponse> getUserPayments(UUID userId);
 
     public void autoRefundForCancelledBooking(UUID bookingId , UUID actorId );
+
+    BigDecimal getTotalPlatformRevenue();
 }

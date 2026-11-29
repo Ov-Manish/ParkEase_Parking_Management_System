@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Collection;
@@ -34,6 +35,28 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
 
     // 6. Real-time count of active bookings by status in a lot
     long countByLotIdAndStatusAndIsActiveTrue(UUID lotId, BookingStatus status);
+
+    // 6b. Platform-wide count of active bookings across all lots
+    long countByStatusInAndIsActiveTrue(Collection<BookingStatus> statuses);
+
+    // 6c. Lot-level booking count & revenue over a date range
+    long countByLotIdAndStatusInAndCreatedAtBetweenAndIsActiveTrue(
+            UUID lotId, Collection<BookingStatus> statuses, Instant start, Instant end);
+
+    @Query("""
+            SELECT COALESCE(SUM(b.totalAmount), 0) FROM Booking b
+            WHERE b.lotId = :lotId
+              AND b.isActive = true
+              AND b.status IN :statuses
+              AND b.totalAmount IS NOT NULL
+              AND b.createdAt BETWEEN :start AND :end
+            """)
+    BigDecimal sumLotRevenueBetween(
+            @Param("lotId") UUID lotId,
+            @Param("statuses") Collection<BookingStatus> statuses,
+            @Param("start") Instant start,
+            @Param("end") Instant end
+    );
 
     // 7. Time-range collision check: Detects overlapping scheduled reservations for the same spot
     @Query("""

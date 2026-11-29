@@ -5,7 +5,9 @@ import com.parkease.booking_service.dto.response.BookingResponse;
 import com.parkease.booking_service.dto.response.CheckInResponse;
 import com.parkease.booking_service.dto.response.CheckOutResponse;
 
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 public interface BookingService {
@@ -30,6 +32,10 @@ public interface BookingService {
 //    Fetching Active bookings (CONFIRMED OR CHECKED_IN) for a lot
 
     List<BookingResponse> getActiveBookingsForLot(UUID lotId);
+
+    long getActivePlatformBookingsCount();
+
+    Map<String, Object> getLotRevenueStats(UUID lotId, LocalDate from, LocalDate to);
 
 
 }

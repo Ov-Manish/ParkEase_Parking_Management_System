@@ -6,8 +6,14 @@ import com.parkease.analytics_service.entity.OccupancyLog;
 import com.parkease.analytics_service.service.AnalyticsService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.ResponseEntity;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.RestTemplate;
+
+import java.util.Map;
 
 @Slf4j
 @Component
@@ -15,10 +21,27 @@ import org.springframework.stereotype.Component;
 public class OccupancyKafkaConsumer {
 
     private final AnalyticsService analyticsService;
+    private final RestTemplate restTemplate;
 
     @KafkaListener(topics = "occupancy-events" , groupId = "analytics-group")
     public void consumerOccupancyEvent(OccupancyEvent event){
         log.info("Received Kafka occupancy-event: lotId={}, eventType={}", event.getLotId(), event.getEventType());
+
+        int totalSpots = 0;
+        int availableSpots = 0;
+        try {
+            String url = "http://parkinglot-service/api/v1/lots/" + event.getLotId();
+            ResponseEntity<Map<String, Object>> resp = restTemplate.exchange(
+                    url, HttpMethod.GET, null, new ParameterizedTypeReference<Map<String, Object>>() {});
+            if (resp.getBody() != null) {
+                Object totalObj = resp.getBody().get("totalSpots");
+                Object availObj = resp.getBody().get("availableSpots");
+                if (totalObj instanceof Number n) totalSpots = n.intValue();
+                if (availObj instanceof Number n) availableSpots = n.intValue();
+            }
+        } catch (Exception e) {
+            log.warn("Could not fetch live lot inventory for {}: {}", event.getLotId(), e.getMessage());
+        }
 
         // Create and save occupancy log snapshot
         OccupancyLog logEntry = OccupancyLog.builder()
@@ -26,8 +49,8 @@ public class OccupancyKafkaConsumer {
                 .spotId(event.getSpotId())
                 .vehicleType(event.getVehicleType())
                 .timestamp(event.getTimestamp())
-                .totalSpots(100) // Or query current inventory
-                .availableSpots("CHECK_IN".equalsIgnoreCase(event.getEventType()) ? 24 : 25)
+                .totalSpots(totalSpots)
+                .availableSpots(availableSpots)
                 .build();
 
         analyticsService.logOccupancy(logEntry);
