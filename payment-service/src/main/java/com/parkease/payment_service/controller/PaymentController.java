@@ -6,13 +6,16 @@ import com.parkease.payment_service.dto.request.RefundRequest;
 import com.parkease.payment_service.dto.response.ApiResponse;
 import com.parkease.payment_service.dto.response.PaymentResponse;
 import com.parkease.payment_service.service.PaymentService;
+import com.parkease.payment_service.service.impl.PDFRecieptService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -31,6 +34,7 @@ import java.util.UUID;
 public class PaymentController {
 
     private final PaymentService paymentService;
+    private final PDFRecieptService pdfRecieptService;
 
     // 1. Initiate and process payment for a parking booking
     @PostMapping("/initiate")
@@ -112,6 +116,29 @@ public class PaymentController {
         List<PaymentResponse> responses = paymentService.getUserPayments(userId);
         return ResponseEntity.ok(ApiResponse.success("Driver payments retrieved successfully", responses));
     }
+
+    @GetMapping("/{paymentId}/receipt")
+    @PreAuthorize("hasAnyRole('DRIVER', 'LOT_MANAGER', 'ADMIN')")
+    @Operation(summary = "Download PDF Receipt", description = "Generates and downloads a PDF payment receipt with ownership verification.")
+    public ResponseEntity<byte[]> downloadReciept(@PathVariable UUID paymentId,
+                                                  Authentication authentication){
+
+        UUID userId  = extractUserId(authentication);
+        String role = extractRole(authentication);
+
+        PaymentResponse payment = paymentService.getPaymentById(paymentId,userId,role);
+
+        byte[] pdfBytes = pdfRecieptService.generatePaymentReciept(payment);
+
+        String fileName  = "Parkease-Receipt-"+payment.getTransactionReference() + ".pdf";
+
+        return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\""+fileName+"\"")
+                .contentType(MediaType.APPLICATION_PDF)
+                .body(pdfBytes);
+
+    }
+
+
 
     // --- Helper Methods ---
 
