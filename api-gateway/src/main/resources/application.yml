@@ -12,7 +12,7 @@ spring:
             - id: auth-service
               uri: lb://auth-service
               predicates:
-                - Path=/api/v1/auth/**
+                - Path=/api/v1/auth/**, /oauth2/**, /login/oauth2/**
 
             - id: parkinglot-service
               uri: lb://parkinglot-service
@@ -48,6 +48,7 @@ spring:
               uri: lb://analytics-service
               predicates:
                 - Path=/api/v1/analytics/**
+
 
 eureka:
   client:

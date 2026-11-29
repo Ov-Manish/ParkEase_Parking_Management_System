@@ -29,6 +29,8 @@ public class GatewaySecurityFilter extends OncePerRequestFilter {
     // Whitelisted public endpoints
     private static final List<String> PUBLIC_PATHS = List.of(
             "/api/v1/auth/**",
+            "/oauth2/**",
+            "/login/oauth2/**",
             "/actuator/**",
             "/swagger-ui/**",
             "/swagger-ui.html",

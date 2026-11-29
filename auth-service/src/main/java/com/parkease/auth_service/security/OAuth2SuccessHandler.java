@@ -73,6 +73,7 @@ public class OAuth2SuccessHandler implements AuthenticationSuccessHandler {
         refreshToken.setToken(UUID.randomUUID().toString());
         refreshToken.setExpiryDate(Instant.now().plusMillis(refreshTokenDurationMs));
         refreshToken.setRevoked(false);
+        refreshTokenRepository.save(refreshToken);
 
         auditLogService.logAction(user.getUserId(), "USER_LOGIN", "USER", user.getUserId(),
                 null, "{\"provider\":\"GOOGLE\",\"status\":\"SUCCESS\"}");
