@@ -5,6 +5,9 @@ networks:
 volumes:
   mysql_data:
   redis_data:
+  prometheus_data:
+  grafana_data:
+  elasticsearch_data:
 
 services:
   mysql:
@@ -79,6 +82,8 @@ services:
     container_name: parkease-service-registry
     ports:
       - "8761:8761"
+    environment:
+      - LOGSTASH_HOST=logstash
     networks:
       - parkease-network
 
@@ -97,6 +102,7 @@ services:
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -116,6 +122,7 @@ services:
       - SPRING_DATASOURCE_USERNAME=root
       - SPRING_DATASOURCE_PASSWORD=root
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -136,6 +143,7 @@ services:
       - SPRING_DATASOURCE_PASSWORD=root
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - SPRING_DATA_REDIS_HOST=redis
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -157,6 +165,7 @@ services:
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - SPRING_DATA_REDIS_HOST=redis
       - APP_SERVICES_PARKINGLOT=http://parkinglot-service:8082
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -179,6 +188,7 @@ services:
       - SPRING_DATA_REDIS_HOST=redis
       - SPRING_RABBITMQ_HOST=rabbitmq
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -203,6 +213,7 @@ services:
       - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:9092
       - SPRING_RABBITMQ_HOST=rabbitmq
       - BOOKING_SERVICE_URL=http://booking-service:8084
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -227,6 +238,7 @@ services:
       - SPRING_MAIL_PORT=587
       - SPRING_MAIL_USERNAME=${MAIL_USERNAME}
       - SPRING_MAIL_PASSWORD=${MAIL_PASSWORD}
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -254,6 +266,7 @@ services:
       - SPOT_SERVICE_URL=http://spot-service:8083
       - BOOKING_SERVICE_URL=http://booking-service:8084
       - PAYMENT_SERVICE_URL=http://payment-service:8085
+      - LOGSTASH_HOST=logstash
     depends_on:
       mysql:
         condition: service_healthy
@@ -270,8 +283,82 @@ services:
     environment:
       - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://service-registry:8761/eureka/
       - SPRING_DATA_REDIS_HOST=redis
+      - LOGSTASH_HOST=logstash
     depends_on:
       service-registry:
         condition: service_started
+    networks:
+      - parkease-network
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: parkease-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+    networks:
+      - parkease-network
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: parkease-grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    networks:
+      - parkease-network
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    container_name: parkease-elasticsearch
+    ports:
+      - "9200:9200"
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    volumes:
+      - elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - parkease-network
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -s http://localhost:9200/_cluster/health | grep -q '\"status\":\"green\"\\|\"status\":\"yellow\"'" ]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.17.0
+    container_name: parkease-logstash
+    ports:
+      - "5000:5000"
+    environment:
+      - LS_JAVA_OPTS=-Xms256m -Xmx256m
+    volumes:
+      - ./observability/logstash/pipeline/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    networks:
+      - parkease-network
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.17.0
+    container_name: parkease-kibana
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
     networks:
       - parkease-network
