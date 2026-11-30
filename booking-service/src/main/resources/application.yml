@@ -71,3 +71,13 @@ parkease:
   booking:
     grace-period-minutes: 15       # 15-minute no-show grace window
     expiry-check-delay-ms: 60000
+
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}

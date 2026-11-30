@@ -35,7 +35,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
-                                "/v3/api-docs/**"
+                                "/v3/api-docs/**",
+                                "/actuator/**"
                         ).permitAll()
                         // Inter-service read endpoints for Booking-Service (checks if vehicle is EV or type)
                         .requestMatchers(HttpMethod.GET, "/api/v1/vehicles/*/type").permitAll()

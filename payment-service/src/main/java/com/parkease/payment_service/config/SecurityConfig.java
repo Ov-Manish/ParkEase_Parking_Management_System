@@ -35,6 +35,7 @@ public class SecurityConfig {
                                 "/swagger-ui/**",
                                 "/swagger-ui.html",
                                 "/v3/api-docs/**",
+                                "/actuator/**",
                                 "/api/v1/payments/webhook/**" // Public webhook callbacks from Razorpay/Stripe
                         ).permitAll()
                         // All other payment and wallet operations require authentication
