@@ -5,6 +5,7 @@ import com.parkease.booking_service.client.ParkingLotClient;
 import com.parkease.booking_service.client.SpotClient;
 import com.parkease.booking_service.client.VehicleClient;
 import com.parkease.booking_service.dto.event.AuditEvent;
+import com.parkease.booking_service.dto.event.BookingCreatedEvent;
 import com.parkease.booking_service.dto.event.OccupancyEvent;
 import com.parkease.booking_service.producer.AuditKafkaProducer;
 import com.parkease.booking_service.producer.BookingEventProducer;
@@ -18,6 +19,7 @@ import com.parkease.booking_service.enums.BookingType;
 import com.parkease.booking_service.exception.BadRequestException;
 import com.parkease.booking_service.exception.ConflictException;
 import com.parkease.booking_service.exception.ResourceNotFoundException;
+import com.parkease.booking_service.producer.BookingKafkaProducer;
 import com.parkease.booking_service.producer.OccupancyKafkaProducer;
 import com.parkease.booking_service.repository.BookingRepository;
 import com.parkease.booking_service.security.JwtTokenProvider;
@@ -54,6 +56,7 @@ public class BookingServiceImpl implements BookingService {
     private final JwtTokenProvider jwtTokenProvider;
     private final OccupancyKafkaProducer occupancyKafkaProducer;
     private final AuditKafkaProducer auditKafkaProducer;
+    private final BookingKafkaProducer bookingKafkaProducer;
 
     private static final Set<BookingStatus> ACTIVE_STATUSES = Set.of(
             BookingStatus.PAYMENT_PENDING,
@@ -131,6 +134,16 @@ public class BookingServiceImpl implements BookingService {
                 .build();
 
         Booking savedBooking = bookingRepository.save(booking);
+
+        if (savedBooking.getStatus() == BookingStatus.PAYMENT_PENDING && request.getPaymentMethod() != null) {
+            bookingKafkaProducer.sendBookingCreatedEvent(BookingCreatedEvent.builder()
+                    .bookingId(savedBooking.getBookingId())
+                    .userId(userId)
+                    .userEmail(email)
+                    .amount(savedBooking.getTotalAmount())
+                    .paymentMethod(request.getPaymentMethod().name())
+                    .build());
+        }
         log.info("Booking created successfully with reference: {}", bookingTicketReference);
 
         // Publish asynchronous booking confirmed event to RabbitMQ

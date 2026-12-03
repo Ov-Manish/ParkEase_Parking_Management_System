@@ -1,5 +1,6 @@
 package com.parkease.booking_service.consumer;
 
+import com.parkease.booking_service.client.SpotClient;
 import com.parkease.booking_service.dto.event.PaymentSagaEvent;
 import com.parkease.booking_service.enums.BookingStatus;
 import com.parkease.booking_service.repository.BookingRepository;
@@ -16,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PaymentKafkaConsumer {
 
     private final BookingRepository bookingRepository;
-
+    private final SpotClient spotClient;
     @Transactional
     @KafkaListener(topics = "payment-events", groupId = "booking-group")
     public void onPaymentEvent(PaymentSagaEvent event){
@@ -30,6 +31,13 @@ public class PaymentKafkaConsumer {
                 }
             }else if ("REFUNDED".equalsIgnoreCase(event.getStatus())){
                 booking.setPaymentStatus("REFUNDED");
+            }else if ("FAILED".equalsIgnoreCase(event.getStatus())) {
+                booking.setPaymentStatus("FAILED");
+                if (booking.getStatus() == BookingStatus.PAYMENT_PENDING) {
+                    booking.setStatus(BookingStatus.CANCELLED);
+                    booking.setCancellationReason("Auto-cancelled: async payment failed");
+                    spotClient.updateSpotStatus(booking.getSpotId(), "AVAILABLE", null);
+                }
             }
 
             bookingRepository.save(booking);

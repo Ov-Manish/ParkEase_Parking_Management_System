@@ -1,6 +1,7 @@
 package com.parkease.booking_service.dto.request;
 
 import com.parkease.booking_service.enums.BookingType;
+import com.parkease.booking_service.enums.PaymentMethod;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotNull;
 import lombok.*;
@@ -33,4 +34,7 @@ public class BookingRequest {
 
     @NotNull(message = "Reservation end time is required")
     private LocalDateTime reservedTo;
+
+    // Optional: WALLET, CARD, UPI, NET_BANKING, CASH — triggers async payment via Kafka on PRE_BOOKING
+    private PaymentMethod paymentMethod;
 }

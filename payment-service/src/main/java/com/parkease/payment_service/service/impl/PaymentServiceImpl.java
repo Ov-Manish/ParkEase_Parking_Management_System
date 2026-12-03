@@ -1,6 +1,7 @@
 package com.parkease.payment_service.service.impl;
 
 import com.parkease.payment_service.client.BookingClient;
+import com.parkease.payment_service.dto.event.BookingCreatedEvent;
 import com.parkease.payment_service.dto.event.PaymentSagaEvent;
 import com.parkease.payment_service.dto.request.PaymentInitiateRequest;
 import com.parkease.payment_service.dto.request.PaymentVerifyRequest;
@@ -142,6 +143,70 @@ public class PaymentServiceImpl implements PaymentService {
 
         return mapToPaymentResponse(savedPayment);
 
+    }
+
+
+    @Override
+    @Transactional
+    public void processBookingPaymentAsync(BookingCreatedEvent event) {
+        // Idempotency: skip if already paid
+        boolean alreadyPaid = paymentRepository.findByBookingIdOrderByCreatedAtDesc(event.getBookingId())
+                .stream().anyMatch(p -> p.getStatus() == PaymentStatus.COMPLETED);
+        if (alreadyPaid) return;
+
+        String datePart = LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+        String randomPart = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        String txnRef = "PE-TXN-" + datePart + "-" + randomPart;
+
+        PaymentMethod method = PaymentMethod.valueOf(event.getPaymentMethod().toUpperCase());
+        Payment payment = Payment.builder()
+                .bookingId(event.getBookingId())
+                .userId(event.getUserId())
+                .userEmail(event.getUserEmail())
+                .amount(event.getAmount())
+                .refundAmount(BigDecimal.ZERO)
+                .paymentMethod(method)
+                .transactionReference(txnRef)
+                .build();
+
+        if (method == PaymentMethod.WALLET) {
+            try {
+                walletService.debitWallet(event.getUserId(), event.getAmount(), txnRef,
+                        "Async Parking Fee for Booking " + event.getBookingId());
+                payment.setStatus(PaymentStatus.COMPLETED);
+                payment.setGatewayPaymentId("WALLET_" + randomPart);
+                paymentRepository.save(payment);
+
+                paymentKafkaProducer.sendPaymentEvent(PaymentSagaEvent.builder()
+                        .paymentId(payment.getPaymentId())
+                        .bookingId(payment.getBookingId())
+                        .userId(payment.getUserId())
+                        .amount(payment.getAmount())
+                        .status("COMPLETED")
+                        .timestamp(LocalDateTime.now())
+                        .build());
+            } catch (Exception ex) {
+                log.error("[SAGA] Async wallet payment FAILED for bookingId={}: {}", event.getBookingId(), ex.getMessage());
+                payment.setStatus(PaymentStatus.FAILED);
+                payment.setFailureReason(ex.getMessage());
+                paymentRepository.save(payment);
+
+                paymentKafkaProducer.sendPaymentEvent(PaymentSagaEvent.builder()
+                        .paymentId(payment.getPaymentId())
+                        .bookingId(payment.getBookingId())
+                        .userId(payment.getUserId())
+                        .amount(payment.getAmount())
+                        .status("FAILED")
+                        .timestamp(LocalDateTime.now())
+                        .build());
+            }
+        } else {
+            // For CARD / UPI: pre-create PENDING gateway order
+            GatewayOrderResponse order = paymentGateway.createOrder(event.getAmount(), "INR", txnRef);
+            payment.setGatewayOrderId(order.getOrderId());
+            payment.setStatus(PaymentStatus.PENDING);
+            paymentRepository.save(payment);
+        }
     }
 
     @Override

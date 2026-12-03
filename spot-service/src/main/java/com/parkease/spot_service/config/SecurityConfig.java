@@ -52,6 +52,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/spots/*/reserve").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/spots/*/occupy").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/spots/*/release").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/spots/*/status").permitAll()
                         // Any other action (Create, Bulk Create, Update, Delete) must be authenticated
                         .anyRequest().authenticated()
                 );

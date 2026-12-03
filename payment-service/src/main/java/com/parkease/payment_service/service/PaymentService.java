@@ -1,5 +1,6 @@
 package com.parkease.payment_service.service;
 
+import com.parkease.payment_service.dto.event.BookingCreatedEvent;
 import com.parkease.payment_service.dto.request.PaymentInitiateRequest;
 import com.parkease.payment_service.dto.request.PaymentVerifyRequest;
 import com.parkease.payment_service.dto.request.RefundRequest;
@@ -44,4 +45,6 @@ public interface PaymentService {
     public void autoRefundForCancelledBooking(UUID bookingId , UUID actorId );
 
     BigDecimal getTotalPlatformRevenue();
+
+    void processBookingPaymentAsync(BookingCreatedEvent event);
 }
