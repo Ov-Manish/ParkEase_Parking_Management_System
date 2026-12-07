@@ -175,16 +175,18 @@ public class PaymentServiceImpl implements PaymentService {
                         "Async Parking Fee for Booking " + event.getBookingId());
                 payment.setStatus(PaymentStatus.COMPLETED);
                 payment.setGatewayPaymentId("WALLET_" + randomPart);
-                paymentRepository.save(payment);
+                Payment savedPayment = paymentRepository.save(payment);
 
                 paymentKafkaProducer.sendPaymentEvent(PaymentSagaEvent.builder()
-                        .paymentId(payment.getPaymentId())
-                        .bookingId(payment.getBookingId())
-                        .userId(payment.getUserId())
-                        .amount(payment.getAmount())
+                        .paymentId(savedPayment.getPaymentId())
+                        .bookingId(savedPayment.getBookingId())
+                        .userId(savedPayment.getUserId())
+                        .amount(savedPayment.getAmount())
                         .status("COMPLETED")
                         .timestamp(LocalDateTime.now())
                         .build());
+
+                paymentEventProducer.publishPaymentSuccess(savedPayment, savedPayment.getUserEmail(), null);
             } catch (Exception ex) {
                 log.error("[SAGA] Async wallet payment FAILED for bookingId={}: {}", event.getBookingId(), ex.getMessage());
                 payment.setStatus(PaymentStatus.FAILED);
