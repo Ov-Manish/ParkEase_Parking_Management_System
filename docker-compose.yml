@@ -144,6 +144,7 @@ services:
       - JWT_SECRET_KEY=${JWT_SECRET_KEY}
       - SPRING_DATA_REDIS_HOST=redis
       - LOGSTASH_HOST=logstash
+      - IMAGEKIT_PRIVATE_KEY=${IMAGEKIT_PRIVATE_KEY:-}
     depends_on:
       mysql:
         condition: service_healthy

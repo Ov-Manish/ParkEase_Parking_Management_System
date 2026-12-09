@@ -38,6 +38,8 @@ public class ParkingLotServiceImpl implements ParkingLotService {
 
     private final ParkingLotRepository parkingLotRepository;
 
+    private  final ImageKitStorageService imageKitStorageService;
+
     @Value("${app.upload.dir:uploads/lots}")
     private String uploadDir;
 
@@ -274,6 +276,15 @@ public class ParkingLotServiceImpl implements ParkingLotService {
         };
 
         try {
+
+            if (imageKitStorageService.isConfigured()){
+                String cdnUrl = imageKitStorageService.uploadImage(lotId,file,ext);
+                lot.setImageUrl(cdnUrl);
+                ParkingLot updatedParkingLot = parkingLotRepository.save(lot);
+
+                return mapToResponse(updatedParkingLot,null);
+            }
+
             Path dirPath = Paths.get(uploadDir).toAbsolutePath().normalize();
             Files.createDirectories(dirPath);
 

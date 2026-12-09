@@ -5,6 +5,7 @@ import com.parkease.parkinglot_service.dto.request.ParkingLotRequest;
 import com.parkease.parkinglot_service.dto.request.ParkingLotUpdateRequest;
 import com.parkease.parkinglot_service.dto.response.ApiResponse;
 import com.parkease.parkinglot_service.dto.response.ParkingLotResponse;
+import com.parkease.parkinglot_service.repository.ParkingLotRepository;
 import com.parkease.parkinglot_service.service.ParkingLotService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -20,6 +21,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URI;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,6 +32,7 @@ import java.util.UUID;
 public class ParkingLotController {
 
     private final ParkingLotService parkingLotService;
+    private final ParkingLotRepository parkingLotRepository;
 
     // LOT MANAGER Endpoints
 
@@ -194,10 +197,18 @@ public class ParkingLotController {
 
     @GetMapping("/{lotId}/image")
     @Operation(summary = "Get parking lot image")
-    public ResponseEntity<Resource> getLotImage(@PathVariable UUID lotId) {
+    public ResponseEntity<?> getLotImage(@PathVariable UUID lotId) {
+//        Resource resource = parkingLotService.loadLotImage(lotId);
+        ParkingLotResponse lot = parkingLotService.getLotById(lotId);
+        if (lot.getImageUrl() != null && lot.getImageUrl().startsWith("http")){
+            return ResponseEntity.status(HttpStatus.FOUND)
+                    .location(URI.create(lot.getImageUrl()))
+                    .build();
+        }
+
         Resource resource = parkingLotService.loadLotImage(lotId);
         String contentType = parkingLotService.getLotImageContentType(lotId);
-        return ResponseEntity.ok()
+        return  ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType(contentType))
                 .body(resource);
     }

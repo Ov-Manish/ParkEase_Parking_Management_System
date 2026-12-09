@@ -37,6 +37,12 @@ spring:
 app:
   jwt:
     secret: ${JWT_SECRET_KEY}
+  imagekit:
+    private-key: ${IMAGEKIT_PRIVATE_KEY:}
+    upload-url: https://upload.imagekit.io/api/v1/files/upload
+    folder: /parkease/lots
+  upload:
+    dir: ${LOT_UPLOAD_DIR:uploads/lots}
 
 # Swagger OpenAPI docs configuration
 springdoc:
@@ -44,8 +50,8 @@ springdoc:
     path: /v3/api-docs
   swagger-ui:
     path: /swagger-ui.html
-  upload:
-    dir: ${LOT_UPLOAD_DIR:uploads/lots}
+
+
 
 eureka:
   client:
